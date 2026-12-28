@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="44" viewBox="0 0 36 44">
+<defs>
+<linearGradient id="cord" x2="0.4" y2=".95"><stop stop-color="#2d130c"/><stop offset=".26" stop-color="#845236"/><stop offset=".45" stop-color="#c19658"/><stop offset=".68" stop-color="#77432a"/><stop offset="1" stop-color="#2f150a"/></linearGradient>
+<g id="link" fill="none"><path d="M4-3C-1 13 22 12 27 31Q39 20 22 10Q8 3 10-10Z" fill="url(#cord)" stroke="#2a120a" stroke-width="2"/><path d="M6-3C5 10 24 10 29 26M8-4C8 7 27 10 30 23" stroke="#ffdc95" stroke-width=".9" opacity=".58"/><path d="M5 0Q5 6 16 12T28 28" stroke="#431f0e" stroke-dasharray="2 1.5"/></g>
+<g id="pair"><use href="#link"/><use href="#link" transform="translate(36 11) scale(-1 1)"/></g></defs>
+<rect width="36" height="44" fill="#2b170e"/><path d="M2 0V44M34 0V44" stroke="#b98846" stroke-dasharray="7 4"/>
+<use href="#pair" y="-44"/><use href="#pair" y="-22"/><use href="#pair"/><use href="#pair" y="22"/><use href="#pair" y="44"/>
+</svg>
