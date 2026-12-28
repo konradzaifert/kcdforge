@@ -329,7 +329,7 @@ function migrate(d){
  d.categories??=[slots.slice(),weaponTypes.slice()]
  if(!Array.isArray(d.categories)||d.categories.length!==2||!d.categories.every(a=>Array.isArray(a)&&a.every(n=>typeof n==='string'&&n.trim())&&new Set(a).size===a.length))throw Error('Неверные категории')
  d.stock??=names.map(()=>0)
- d.jobs??=[];d.log??=[];d.moves??=[];numberJobs(d);assignSerials(d)
+ d.jobs??=[];d.log??=[];d.moves??=[];numberJobs(d);assignSerials(d);restorePatronEvents(d)
  if(!d.sampleCleanup){
   const obsolete=new Set(['Хундсгугель','Мрачный цервельер','Миланская кираса','Латные перчатки','Рыцарский бацинет','Кольчуга','Латные сапоги','Длинный меч','Боевой топор','Рыцарская булава'])
   d.items=d.items.filter(x=>!x.demo||!obsolete.has(x.name)||x.pic||x.photo)
@@ -447,6 +447,9 @@ const roman=['','I','II','III','IV','V','VI','VII','VIII','IX','X']
 const tierLabel=n=>roman[n]+' ['+n+']'
 const tierOptions=n=>tiers.slice(1).map(t=>`<option value="${t}" ${t===n?'selected':''}>${tierLabel(t)}</option>`).join('')
 function render(){
+ resetStamp()
+ const dock=$('#stampDock')
+ if(dock){dock.hidden=cat!==3;dock.innerHTML=cat===3?stampTools():''}
  stopChest()
  const rail=$('nav')
  if(!rail.innerHTML)rail.innerHTML=[0,1,2,3,7,4,5,6].map(i=>`<button data-tab="${i}" onclick="navigate(${i})"><span class="badgeIcon" aria-hidden="true"></span><b>${tabs[i]}</b></button>`).join('')
@@ -476,11 +479,11 @@ function showCatalog(){
  $('#entries').innerHTML=ids.map(i=>{
  const x=db.items[i]
  return `<div data-row="${i}" class="entry ${i===chosen?'selected':''}">${reorder?grip(i):""}${picker(i)}<button class="choose" onclick="chosen=${i};showCatalog();if(innerWidth<861)right.scrollIntoView()">
- <span><b>${esc(x.name)}</b><em>${esc(category(x)||x.slot)} · Тир: ${tierLabel(x.tier)}</em></span><strong>${money(total(x))}</strong>›</button></div>`
+ <span><b>${esc(x.name)}</b><em>${esc(category(x)||x.slot)} · Тир: ${tierLabel(x.tier)}</em></span><strong>${money(total(x))}</strong>›</button>${starButton(x,i)}</div>`
  }).join('')||'<p>Предметов не найдено. Выберите другой тир или добавьте предмет.</p>'
  const x=db.items[chosen]
  right.innerHTML=x?`<div class="row"><small>Тир: ${tierLabel(x.tier)}　✦　${esc(category(x)||x.slot)}${!cat&&x.kind?' · '+esc(x.kind):''}</small><button onclick="edit(chosen)">✎ Изменить</button></div>
- <h2>${esc(x.name)}</h2>${hero(x)}
+ <h2>${esc(x.name)} ${star(x)}</h2>${hero(x)}
  <div class="row"><small>${cat?'Урон':'Защита'}</small><b>Вес <svg width="17" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="4" fill="none" stroke="currentColor" stroke-width="3"/><path d="M6 8H18L22 22H2Z"/></svg> ${x.weight.toLocaleString('ru')}</b></div>
  ${[x.a,x.b,x.c].map((n,i)=>`<div class="stat">${stats[i]}<b>${n}</b><div><div style="width:${Math.min(100,n/1.6)}%"></div></div></div>`).join('')}
  <h3>Рецепт</h3>${x.parts.map(([id,q])=>`<div class="line">${thumb(id)}${names[id]} × ${q}<span>${money(unit(id)*q)}</span></div>`).join('')||'Нет материалов'}
@@ -581,7 +584,8 @@ function edit(i){
  <div class="portraits">${['pic','photo'].map((key,j)=>`<div><label class="face" for="file-${key}">${j?'Фото':'Рисунок'}<span class="preview" id="view-${key}"></span><input id="file-${key}" type="file" accept="${imageFormats}"><span>Загрузить</span></label><button type="button" id="clear-${key}">Убрать</button></div>`).join('')}</div>
  ${(x.drawing||x.real)?'<label>Рисунок из книги<select id="styleChoice"><option value="">Свой файл</option><option value="engraving">Гравюра</option><option value="miniature">Средневековая миниатюра</option></select></label>':''}
 
- <label>Название<input name="title" required pattern=".*\\S.*" maxlength="90" value="${esc(x.name)}"></label>
+ <div class="itemTitle"> <label>Название<input name="title" required pattern=".*\\S.*" maxlength="90" value="${esc(x.name)}"></label>
+ <label class="nobleToggle" title="Знатность"><input type="checkbox" aria-label="Знатность" name="noble" ${x.noble?"checked":""}><span aria-hidden="true"></span></label></div>
  <div id="editSquares">${squares((i==null?slotFilter||(cat?kind:''):category(x)),true)}</div><div id="iconGrid" hidden></div>
  <div class="fields"><label>Категория<select name="slot">${categoryOptions((i==null?slotFilter||(cat?kind:''):category(x)))}</select></label>
  <label>Тир<select name="tier">${tierOptions(x.tier)}</select></label></div>
@@ -633,7 +637,7 @@ function edit(i){
  if(i!=null)$('#remove').onclick=()=>{if(confirm('Удалить «'+x.name+'»?'))commit({...db,items:db.items.filter((_,j)=>j!==i)})}
  f.onsubmit=e=>{
  e.preventDefault();if(f.querySelector('.save').disabled)return;estimate()
- x.name=f.elements.title.value.trim();x.category=f.elements.slot.value;x.slot=x.category||'Без категории';x.demo=false;x.kind=cat?x.category:f.elements.kind.value;x.uid ||= newId()
+ x.noble=f.elements.noble.checked;x.name=f.elements.title.value.trim();x.category=f.elements.slot.value;x.slot=x.category||'Без категории';x.demo=false;x.kind=cat?x.category:f.elements.kind.value;x.uid ||= newId()
  for(const k of ['a','b','c','tier','weight'])x[k]=+f.elements[k].value
  const items=db.items.slice(),index=i??items.length;items[index]=x
  commit(groupBook(items),()=>{slotFilter='';query='';tier=0;kind="";chosen=index})
@@ -741,11 +745,15 @@ function warehouse(){
 function addLog(d,value,note,time,reverse=false,jobNo=null){
  if(value)d.log.unshift({value:round(value),note,time,reverse,jobNo})
 }
-function applyTrade(d,i,action,time){
+function applyTrade(d,i,action,time,sign=false){
  const j=d.jobs[i],s=summary(j),note=tradeLabel(j)+' · '+j.name
  const spend=sign=>move(d,s.parts.map(([id,q])=>[id,q*sign]),(sign<0?'Списание ':'Возврат ')+note,time,j.no)
  if(action==='done'&&j.state==='draft'&&j.cat===3){
-  spend(-1);addLog(d,s.price,note,time,false,j.no);addLog(d,-s.fee,'Верстак '+note,time,false,j.no)
+  if(!j.patron){
+   spend(-1);addLog(d,s.price,note,time,false,j.no);addLog(d,-s.fee,'Верстак '+note,time,false,j.no)
+  }
+  if(j.patron)d.log.unshift(patronEvent(j,time))
+  if(j.patron||sign)j.seal=newSeal(time)
  }else if(action==='listed'&&j.state==='draft'&&j.cat===4){
   if(j.take)spend(-1)
   addLog(d,-s.fee,'Верстак · лавка '+note,time,false,j.no)
@@ -754,9 +762,10 @@ function applyTrade(d,i,action,time){
  }else if(action==='unsell'&&j.state==='sold'){
   addLog(d,-s.price,'Отмена продажи '+note,time,true,j.no);action='listed'
  }else if(action==='void'&&['done','listed','draft'].includes(j.state)){
-  if(j.state==='done'||(j.state==='listed'&&j.take))spend(1)
-  if(j.state==='done')addLog(d,-s.price,'Отмена заказа '+note,time,true,j.no)
-  if(j.state!=='draft')addLog(d,s.fee,'Возврат за верстак '+note,time,true,j.no)
+  if(j.state==='done'&&j.patron)d.log.unshift(patronEvent(j,time,true))
+  if((j.state==='done'&&!j.patron)||(j.state==='listed'&&j.take))spend(1)
+  if(j.state==='done'&&!j.patron)addLog(d,-s.price,'Отмена заказа '+note,time,true,j.no)
+  if(j.state!=='draft'&&!j.patron)addLog(d,s.fee,'Возврат за верстак '+note,time,true,j.no)
  }else throw Error('Эта операция уже выполнена.')
  if(action==='done')j.completed=time
  if(action==='void'||action==='unsell')delete j.seal
@@ -781,7 +790,7 @@ function trades(){
  left.innerHTML=title(shop?'VI':'IV',tabs[cat])+`<button class="red" onclick="openJob(-1)">＋ ${shop?'Добавить товар':'Добавить заказ'}</button><h3>${shop?'Товары':'Книга заказов'}</h3>`+
  (ids.map((i,pos)=>{
  const j=db.jobs[i]
- return `<div class="tradeRow"><button style="--delay:${pos*80}ms" class="ticket ${pos<4?'scribe':''} ${active===i?'picked':''}" onclick="openJob(${i})"><span class="ticketText">${tradeLabel(j)} · ${esc(j.name||'Без имени')}<em>${statusText[j.state]} · ${esc(j.time)}</em></span>${sealMark(j)}<strong>${money(summary(j).price)}</strong></button>${removeBtn("jobs",i)}</div>`
+ return `<div class="tradeRow" data-order="${i}"><button style="--delay:${pos*80}ms" class="ticket ${pos<4?'scribe':''} ${active===i?'picked':''}" onclick="openJob(${i})"><span class="ticketText">${tradeLabel(j)} <span class="ticketRank">${orderStar(j)}</span> · ${esc(j.name||'Без имени')}<em>${statusText[j.state]} · ${esc(j.time)}</em></span>${orderBadges(j)}</button>${removeBtn("jobs",i)}</div>`
  }).join('')||empty(shop?'Запишите готовое изделие и назначьте цену.':'Создайте заказ и выберите предметы из каталога.'))
  left.innerHTML+=`<figure class="scene ${shop?'market':'caravan'}" role="img" aria-label="${shop?'Торговые ряды':'Город и обоз'}"></figure>`
  if(shop){
@@ -789,9 +798,11 @@ function trades(){
   left.innerHTML+=shopFigure(totals)
   attachScale(totals)
  }
+ if(cart?.state==='draft')refreshNobles(cart)
  if(!cart){right.innerHTML=`<h2>${shop?'Товар для лавки':'Новый заказ'}</h2><p>${shop?'При выставлении товара учитывается стоимость верстака. Выручка попадёт в книгу после продажи.':'Материалы и стоимость появятся здесь после добавления предметов.'}</p>`;return}
  if(cart.state!=='draft'){receipt();return}
- right.innerHTML=`<small>${active<0?'Новая запись':tradeLabel(cart)}</small><h2>${shop?'Товар для лавки':'Состав заказа'}</h2>
+ right.innerHTML=`<small>${active<0?'Новая запись':tradeLabel(cart)}</small><h2>${shop?'Товар для лавки':'Состав заказа'}<span id="orderRank"></span></h2>
+ ${shop?'':'<div id="orderMarks"></div>'}
  <form id="jobForm">${shop?'<p>Каждая штука получит свой номер и цену. Продать её можно отдельно.</p>':`<label>Заказчик<input maxlength="80" value="${esc(cart.name)}" list="knownClients" oninput="cart.name=this.value;dirty=true"></label>
  <datalist id="knownClients">${customers().map(c=>'<option value="'+esc(c.name)+'"></option>').join('')}</datalist>`}
  <details class="catalogFold" open><summary>Каталог предметов</summary>
@@ -804,7 +815,7 @@ function trades(){
  ${shop?`<label class="take"><input type="checkbox" ${cart.take?'checked':''} onchange="cart.take=this.checked;dirty=true;quote()"> Списать материалы со склада</label>`:''}
  <div id="quote"></div><div class="actions">
  ${shop?'':'<button type="submit" value="draft">Сохранить заказ</button>'}
- <button type="submit" class="red" value="${shop?'listed':'done'}">${shop?'Выложить в лавку':'Завершить заказ'}</button>
+ <button type="submit" id="finishJob" class="red" value="${shop?'listed':'done'}">${shop?'Выложить в лавку':'Завершить заказ'}</button>
  ${active>=0?'<button type="button" onclick="postTrade(\'void\')">Отменить заказ</button>':''}</div></form>`
  $('#jobForm').onsubmit=e=>{e.preventDefault();postTrade(e.submitter?.value||(shop?'listed':'draft'))}
  const search=$('#findItem')
@@ -837,7 +848,7 @@ function showMatches(){
  const ids=findMatches($('#findItem').value,$('#findCat').value,$('#findTier').value,$('#findKind').value)
  $('#matches').innerHTML=ids.map(i=>{
   const x=db.items[i]
-  return `<button type="button" class="choose result" onclick="addLine(${i})" aria-label="Добавить ${esc(x.name)}"><span class="tile">${art(x)}</span><span>${esc(x.name)}<em>${esc(x.kind||x.slot)} · ${tierLabel(x.tier)}</em></span><strong>${money(total(x))}</strong><b>＋</b></button>`
+  return `<button type="button" class="choose result" onclick="addLine(${i})" aria-label="Добавить ${esc(x.name)}"><span class="tile">${art(x)}</span><span>${esc(x.name)} ${star(x)}<em>${esc(x.kind||x.slot)} · ${tierLabel(x.tier)}</em></span><strong>${money(total(x))}</strong><b>＋</b></button>`
  }).join('')||'<em>Нет совпадений. Измените запрос или фильтры.</em>'
  $('#matches').scrollTop=0
 }
@@ -849,7 +860,7 @@ function addLine(index){
   if(existing.qty>=10000)return
   existing.qty++
  }else{
-  cart.lines.push({uid:x.uid,name:x.name,qty:1,price:total(x),fee:x.fee,base:cost(x.parts),parts:structuredClone(x.parts),sketch:!!x.sketch})
+  cart.lines.push({noble:!!x.noble,uid:x.uid,name:x.name,qty:1,price:total(x),fee:x.fee,base:cost(x.parts),parts:structuredClone(x.parts),sketch:!!x.sketch})
  }
  dirty=true;basket()
  $('#added').textContent='Добавлено · '+x.name+' × '+(existing?.qty||1)
@@ -859,10 +870,10 @@ function lineArt(l){
  return '<span class="tile">'+art(x||l)+'</span>'
 }
 function lineView(l){
- return `<div class="line ordered">${lineArt(l)}<b>${esc(l.name)} × ${l.qty}</b><span>${money(l.qty*l.price)}</span></div>`
+ return `<div class="line ordered">${lineArt(l)}<b>${esc(l.name)} × ${l.qty} ${star(l)}</b><span>${money(l.qty*l.price)}</span></div>`
 }
 function basket(){
- $('#basket').innerHTML=cart.lines.map((l,i)=>`<div class="basket">${lineArt(l)}<b>${esc(l.name)}</b>
+ $('#basket').innerHTML=cart.lines.map((l,i)=>`<div class="basket">${lineArt(l)}<b>${esc(l.name)} ${star(l)}</b>
  <label>Кол-во<input type="number" required min="1" max="10000" value="${l.qty}" oninput="cart.lines[${i}].qty=+this.value;dirty=true;quote()"></label>
  <label>Цена, гр.${numeric(l.price,`oninput="cart.lines[${i}].price=+this.value;dirty=true;quote()"`)}</label>
  <button type="button" aria-label="Убрать предмет" onclick="cart.lines.splice(${i},1);dirty=true;basket()">×</button></div>`).join('')
@@ -870,16 +881,32 @@ function basket(){
  quote()
 }
 function breakdown(j,live){
- const s=summary(j),stock=live&&(j.cat===3||j.take)
+ const s=summary(j),stock=live&&!j.patron&&(j.cat===3||j.take)
  return '<h3>Материалы</h3>'+ (s.parts.map(([id,q])=>`<div class="line need">${thumb(id)}${names[id]}<span class="${stock&&q>db.stock[id]?'short':''}">${q} шт.${stock?' / есть '+db.stock[id]:''}</span></div>`).join('')||'Нет материалов')+
- amount('Материалы по аукциону',s.base)+amount('Верстак',s.fee)+amount(j.cat===3?'К оплате':'Цена продажи',s.price,'sum')
+ amount('Материалы по аукциону',s.base)+amount('Верстак',s.fee)+(j.cat===3?amount('Себестоимость',round(s.base+s.fee)):'')+
+ (j.patron?amount('Стоимость заказа',s.price)+(j.state==='void'?'<div class="line sum">Заказ панства отменён</div>':'<div class="line sum paid">Уплачено панством</div>'):amount(j.cat===3?'К оплате':'Цена продажи',s.price,'sum'))
 }
 function quote(){
- const short=(cart.cat===3||cart.take)&&summary(cart).parts.some(([id,q])=>db.stock[id]<q)
+ if(cart.cat===3){
+  const finish=$('#finishJob')
+  if(finish){
+   finish.className=cart.patron?'lordFinish':'red'
+   finish.textContent=cart.patron?'Завершить заказ, используя материалы панства':'Завершить заказ'
+  }
+  if($('#orderRank'))$('#orderRank').innerHTML=' '+orderStar(cart)
+  if($('#orderMarks'))$('#orderMarks').innerHTML=orderMarks(cart)
+  const badge=left.querySelector?.('.tradeRow[data-order="'+active+'"] .ticketData')
+  if(badge){
+   const rank=badge.parentElement.querySelector('.ticketRank')
+   if(rank)rank.innerHTML=orderStar(cart)
+   badge.outerHTML=orderBadges(cart)
+  }
+ }
+ const short=!cart.patron&&(cart.cat===3||cart.take)&&summary(cart).parts.some(([id,q])=>db.stock[id]<q)
  $('#quote').innerHTML=cart.lines.length?breakdown(cart,true)+(short?'<p class="short">Недостаточно материалов на складе.</p>':''):''
  for(const b of document.querySelectorAll('#jobForm button[type=submit]'))b.disabled=!cart.lines.length||(short&&b.value!=='draft')
 }
-function postTrade(action,approved=false){
+function postTrade(action,approved=false,sign=false){
  if(busy||!cart)return
  const d=structuredClone(db),time=stamp(),i=active<0?d.jobs.length:active
  if(cart.state==='draft'&&action!=='void'){
@@ -898,20 +925,20 @@ function postTrade(action,approved=false){
  }
  if(action!=='draft'){
   if(["void","unsell"].includes(action)&&!approved)return askUndo(action)
-  try{applyTrade(d,i,action,time)}catch(e){alert(e.message);return}
+  try{applyTrade(d,i,action,time,sign)}catch(e){alert(e.message);return}
  }
- return commit(d,()=>{active=i;cart=structuredClone(d.jobs[i]);effect=['void','unsell'].includes(action)?'tear':['done','sold'].includes(action)?'coins':'write'})
+ return commit(d,()=>{active=i;cart=structuredClone(d.jobs[i]);effect=action==='done'&&cart.seal?'seal':['void','unsell'].includes(action)?'tear':['done','sold'].includes(action)?'coins':'write'})
 }
 function receipt(){
  const j=cart
- right.innerHTML=`<small>${tradeLabel(j)} · ${esc(j.time)}</small><h2>${esc(j.name)}</h2><small>${statusText[j.state]}</small>
+ right.innerHTML=`<small>${tradeLabel(j)} · ${esc(j.time)}</small><h2>${esc(j.name)} ${orderStar(j)}</h2><small>${statusText[j.state]}</small>
  ${j.lines.map(l=>lineView(l)).join('')}
- ${breakdown(j,false)}<em>${j.state==='void'?'Операция отменена':j.cat===4&&!j.take?'Без списания со склада':'Ресурсы списаны со склада'}</em>
+ ${breakdown(j,false)}<em>${j.state==='void'?'Операция отменена':j.patron?'Материалы панства · Склад и баланс без изменений':j.cat===4&&!j.take?'Без списания со склада':'Ресурсы списаны со склада'}</em>
  <div class="actions">
  ${j.state==='listed'?`<button type="button" onclick="editShopPrice()">Изменить цену</button><button class="red" onclick="postTrade('sold')">Продано</button>`:''}
  ${j.state==='sold'?`<button onclick="postTrade('unsell')">Отменить продажу</button>`:''}
  ${['listed','done'].includes(j.state)?`<button onclick="postTrade('void')">${j.cat===3?'Отменить заказ':'Снять с учёта'}</button>`:''}
- </div>${['done','sold'].includes(j.state)?sealButton(j,'jobs',active):''}`
+ </div>${j.cat===3?orderMarks(j):j.state==='sold'?sealButton(j,'jobs',active):''}`
 }
 function balance(d){
  let income=0,expense=0
@@ -921,6 +948,46 @@ function balance(d){
  }
  return [round(income),round(expense),round(income+expense)]
 }
+// Non-cash orders are journal events. Link by immutable job number, not display serial.
+function patronEvent(j,time,cancelled=false){
+ return {jobNo:j.no,patronEvent:cancelled?'void':'done',value:0,time,
+  note:tradeLabel(j)+' · '+j.name,patron:structuredClone(j.patron)}
+}
+function journalMinute(time){
+ const m=String(time).match(/(\d{1,2})\.(\d{1,2})\.(\d{2,4})\D+(\d{1,2}):(\d{2})/)
+ if(!m)return 0
+ return Date.UTC(m[3].length===2?2000+Number(m[3]):Number(m[3]),+m[2]-1,+m[1],+m[4],+m[5])
+}
+function restorePatronEvents(d){
+ const seen=new Set(d.log.filter(e=>e.patronEvent).map(e=>e.jobNo+'-'+e.patronEvent))
+ const missing=[]
+ for(const j of d.jobs){
+  if(j.cat!==3||!j.patron||!(j.state==='done'||(j.state==='void'&&j.completed)))continue
+  if(!seen.has(j.no+'-done'))missing.push(patronEvent(j,j.completed||j.time))
+  if(j.state==='void'&&!seen.has(j.no+'-void'))missing.push(patronEvent(j,j.time,true))
+ }
+ if(missing.length){
+  d.log=missing.reverse().concat(d.log).sort((a,b)=>journalMinute(b.time)-journalMinute(a.time))
+ }
+}
+function journalRow(e,i){
+ const props='style="--delay:'+i*90+'ms"'
+ const cls='ticket '+(i<5?'scribe':'')
+ const text=`<span class="ticketText">${esc(e.note)}<em>${esc(e.time)}</em></span>`
+ if(!e.patronEvent)return `<div class="${cls}" ${props}>${text}<strong class="${e.value<0?'short':'gain'}">${e.value>0?'+':''}${money(e.value)}</strong>${removeBtn('log',i)}</div>`
+ const cancelled=e.patronEvent==='void'
+ return `<div class="${cls} patronEntry" ${props}><button class="choose journalLink" type="button" onclick="visitOrder(${i})" title="Открыть заказ">
+  ${stampFace('patron',e.patron,true)}
+  <span>${text}<strong class="${cancelled?'cancelNote':'paid'}">${cancelled?'Панский заказ отменён':'Уплачено панством'}</strong></span>
+ </button>${removeBtn('log',i)}</div>`
+}
+function visitOrder(index){
+ const id=db.jobs.findIndex(j=>j.no===db.log[index]?.jobNo&&j.cat===3)
+ if(id<0||busy)return
+ if(dirty){alert('Сначала сохраните ручную запись.');return}
+ navigate(3);openJob(id)
+}
+
 function ledger(){
  const [income,expense,net]=balance(db)
  left.innerHTML=title('VII','Бухгалтерия')+amount('Доходы',income)+amount('Расходы',expense)+amount('Итого',net,'sum')+
@@ -939,7 +1006,7 @@ function ledger(){
   addLog(d,+f.value.value,f.note.value.trim(),stamp());commit(d,()=>{effect='write'})
  }
  right.innerHTML='<small>Приход и расход</small><h2>Журнал операций</h2>'+
- (db.log.map((e,i)=>`<div class="ticket ${i<5?'scribe':''}" style="--delay:${i*90}ms"><span>${esc(e.note)}<em>${esc(e.time)}</em></span><strong class="${e.value<0?'short':'gain'}">${e.value>0?'+':''}${money(e.value)}</strong>${removeBtn("log",i)}</div>`).join('')||empty('Здесь появятся оплаты заказов, работа на верстаке, продажи и ручные записи.'))
+ (db.log.map(journalRow).join('')||empty('Здесь появятся оплаты заказов, работа на верстаке, продажи и ручные записи.'))
 }
 // Invoke local handlers even when the preview disallows native form submission.
 document.addEventListener('click',e=>{
@@ -949,7 +1016,7 @@ document.addEventListener('click',e=>{
  if(button.form.reportValidity())button.form.onsubmit({preventDefault(){},target:button.form,submitter:button})
 })
 function askUndo(action){
- const msg=action==='unsell'?'Товар вернётся в лавку. Выручка будет вычтена из доходов.':cart.state==='draft'?'Черновик будет помечен как отменённый.': 'Списанные ресурсы вернутся на склад. В журнале появятся обратные записи.'
+ const msg=action==='unsell'?'Товар вернётся в лавку. Выручка будет вычтена из доходов.':cart.state==='draft'?'Черновик будет помечен как отменённый.':cart.patron?'Заказ панства будет отменён. Склад и баланс не изменятся.': 'Списанные ресурсы вернутся на склад. В журнале появятся обратные записи.'
  dialog.innerHTML=`<h2>Отменить операцию?</h2><p>${msg}</p><div class="actions"><button onclick="dialog.close()">Назад</button><button class="red" id="confirmUndo">Подтвердить отмену</button></div>`
  $('#confirmUndo').onclick=()=>postTrade(action,true)
  dialog.showModal()
@@ -964,7 +1031,7 @@ function customers(){
   const c=groups.get(key)
   c.orders.unshift(i)
   if(j.state==='done'){
-   c.count++;c.spent=round(c.spent+summary(j).price)
+   c.count++;c.spent=round(c.spent+(j.patron?0:summary(j).price))
    for(const l of j.lines)c.qty+=l.qty
   }
  })
@@ -981,7 +1048,7 @@ function clients(index=0){
  <div class="actions"><button class="red" id="repeatClient">＋ Новый заказ</button></div><h3>История покупок</h3>`+
  c.orders.map((i,pos)=>{
  const j=db.jobs[i]
- return `<div class="purchase ${pos<4?'scribe':''}" style="--delay:${pos*85}ms"><button class="ticket" onclick="navigate(3);openJob(${i})"><span class="ticketText">${tradeLabel(j)} · ${statusText[j.state]}<em>${esc(j.completed||j.time)}</em></span>${sealMark(j)}<strong>${money(summary(j).price)}</strong></button>
+ return `<div class="purchase ${pos<4?'scribe':''}" style="--delay:${pos*85}ms"><button class="ticket" onclick="navigate(3);openJob(${i})"><span class="ticketText">${tradeLabel(j)} ${orderStar(j)} · ${statusText[j.state]}<em>${esc(j.completed||j.time)}</em></span>${orderBadges(j)}</button>
  ${j.lines.map(l=>lineView(l)).join('')}</div>`
  }).join('')
  $('#repeatClient').onclick=()=>{navigate(3);openJob(-1);cart.name=c.name;trades()}
@@ -1890,6 +1957,151 @@ function attachScale(values){
 }
 
 soundIcon()
+// Item rank follows the catalogue until the order is completed.
+function star(x){return x.noble?'<span class="honor" title="Знатный предмет" aria-label="Знатный предмет">★</span>':''}
+function starButton(x,i){
+ return `<button type="button" class="picker rank" aria-label="Знатность · ${esc(x.name)}" title="${x.noble?'Снять отметку знатности':'Отметить знатным'}" aria-pressed="${!!x.noble}" onclick="rankItem(${i})">${x.noble?'★':'☆'}</button>`
+}
+function refreshNobles(j){
+ for(const l of j.lines){
+  const x=db.items.find(x=>x.uid===l.uid)
+  if(x)l.noble=!!x.noble
+ }
+}
+function rankItem(i){
+ const d=structuredClone(db)
+ const x=d.items[i];x.noble=!x.noble
+ for(const j of d.jobs)if(j.state==='draft')for(const l of j.lines)if(l.uid===x.uid)l.noble=x.noble
+ return commit(d,()=>{chosen=i;playFx('write')})
+}
+function orderStar(j){
+ return j.cat===3&&j.lines.some(l=>j.state==='draft'?(db.items.find(x=>x.uid===l.uid)?.noble??l.noble):l.noble)?star({noble:true}):''
+}
+const sealNames={seal:'K.Z.B',patron:'Панство',hammer:'Молот'}
+const hints={seal:'Заверить заказ',patron:'Оплата и материалы панства',hammer:'Отметить молотом'}
+const newSeal=(date=stamp())=>({angle:Math.round(Math.random()*30)-15,date})
+let armed='',freshKind='',pressDrag=null,overTarget=null
+// Moravian eagle traced from the supplied arms, with broad cuts for small wax impressions.
+const moravianWing=`<path d="M540 513C501 464 491 438 442 462C356 491 310 386 359 301Q384 356 411 360C370 227 465 196 455 135Q414 63 314 106C240 130 213 20 145 74Q186 82 234 151C180 184 144 261 86 242Q81 370 227 277Q142 416 94 382Q70 519 220 419Q132 581 88 530Q86 700 239 554Q147 741 91 705Q115 897 306 622Q191 896 92 862C93 969 302 1000 408 630Q365 856 329 891C451 918 488 803 506 669Z"/>
+<path d="M432 970Q269 1124 237 1000Q202 952 172 1020Q199 1009 227 1051L256 1074C191 1091 113 962 97 1105Q128 1076 153 1111L246 1096Q66 1122 144 1210Q154 1184 188 1190L282 1126Q271 1169 334 1212Q386 1174 329 1102Q355 1069 470 1046Z"/>
+<path d="M537 828C455 955 432 969 360 947Q389 1003 442 1001Q428 1117 475 1184C478 1093 529 1072 595 1004Z"/>`
+const moravianDie=`<svg aria-hidden="true" viewBox="0 0 128 128">
+<circle cx="64" cy="64" r="47" fill="none" stroke="#081e4b" stroke-width="3"/>
+<circle cx="64" cy="64" r="43" fill="none" stroke="#102b60" stroke-width="2.4" stroke-dasharray="1 5" stroke-linecap="round"/>
+<g transform="translate(30.08 22.45) scale(.053)" fill="#071d49" stroke="#071d49" stroke-linejoin="round" stroke-width="18">
+${moravianWing}<g transform="translate(1280) scale(-1 1)">${moravianWing}</g>
+<path d="M562 146Q565 100 535 55Q570 51 593 83Q639 -6 694 83Q716 49 751 55L716 146Z"/>
+<path d="M555 171Q484 178 527 249Q544 214 619 269C516 243 483 285 455 250Q437 327 619 290Q556 322 555 353C711 314 663 260 631 245L582 207L615 229Q749 280 630 341C617 502 502 334 487 433Q531 410 564 461C424 543 518 680 547 871L506 983L587 1011Q566 1043 541 1050C584 1176 653 1296 543 1301Q484 1299 511 1231Q418 1232 425 1303Q271 1199 208 1273C416 1271 355 1581 615 1383L576 1470L640 1508L704 1470L665 1383C925 1581 864 1271 1072 1273Q1009 1199 855 1303Q862 1232 769 1231Q796 1299 737 1301C627 1296 696 1176 739 1050L693 1011L774 983L733 871C762 680 856 543 757 484C697 419 830 318 763 245Q804 253 829 230Q770 211 716 158L562 158Z"/>
+<path fill="#4375b4" stroke="none" d="M567 164L685 186L601 196L632 215L605 222Z M498 550H640V690H499Z M640 690H753V832H640Z M547 832H640V968H547Z M640 968H720V1087H640Z"/>
+</g></svg>`
+
+function stampFace(type,mark,mini=false,fresh=false){
+ const content=type==='seal'?die:type==='patron'?moravianDie:`<svg aria-hidden="true" viewBox="0 0 128 128"><circle cx="64" cy="64" r="47" fill="none" stroke="#ffe4a4" stroke-width="3"/><circle cx="64" cy="64" r="42" fill="none" stroke="#ffe4a4" stroke-width="2" stroke-dasharray="2 4"/><g transform="rotate(36 64 64)" fill="#572604" stroke="#ffe09a" stroke-width="1.5"><path d="M58 31H70L69 91Q68 95 72 99H56L59 91Z"/><path d="M32 40H75Q89 42 98 58L80 53L71 60H45L42 64H32Z"/><path fill="#bc761e" d="M34 42H41V61H34ZM59 43H68V56H59Z"/></g></svg>`
+ return `<span class="wax ${type} ${mini?'miniSeal':''} ${fresh?'fresh':''}" role="img" aria-label="${sealNames[type]}" title="${sealNames[type]}${mark?.date?' · '+esc(mark.date):''}" style="--tilt:${Number(mark?.angle)||0}deg">${content}</span>`
+}
+function orderBadges(j){
+ if(j.cat===4)return sealMark(j)+'<strong>'+money(summary(j).price)+'</strong>'
+ const marks=['patron','hammer','seal'].filter(t=>j[t]).map(t=>stampFace(t,j[t],true)).join('')
+ return `<span class="ticketData">${marks?'<span class="impressions">'+marks+'</span>':''}${j.patron?'<strong class="paid">'+(j.state==='void'?'Панство':'Уплачено панством')+'</strong>':'<strong>'+money(summary(j).price)+'</strong>'}</span>`
+}
+function orderMarks(j){
+ const marks=['patron','hammer','seal'].filter(t=>j[t]).map(t=>{
+  const fresh=effect==='seal'&&t===(freshKind||'seal')
+  return `<div class="sealStage ${t} ${fresh?'pouring':''}">${fresh?'<span class="waxDrop"></span><span class="press"><i></i></span>':''}${stampFace(t,j[t],false,fresh)}</div>`
+ }).join('')
+ return (marks?`<div class="orderImprints">${marks}</div>`:'')+
+ (j.patron&&j.state==='draft'?'<div class="patronNote"><b class="paid">Материалы панства</b><button type="button" class="picker" onclick="markOrder(\'patron\',active,true)">Снять печать</button></div>':'')+
+ (j.seal?'<em class="signed">Заверено · '+esc(j.seal.date)+'</em>':j.state==='done'?sealButton(j,'jobs',active):'')
+}
+function stampTools(){
+ return `<output id="sealHint" aria-live="polite"></output>`+Object.keys(sealNames).map(t=>`<button type="button" data-die="${t}" title="${hints[t]}" aria-label="${hints[t]}" aria-pressed="false" onpointerdown="takeStamp(event,this)" onclick="chooseStamp('${t}')">${stampFace(t,null)}<span>${sealNames[t]}</span></button>`).join('')
+}
+function resetStamp(){
+ armed='';overTarget?.classList.remove('stampOver');overTarget=null
+ pressDrag?.ghost?.remove();pressDrag=null
+ document.body.classList?.remove?.('stamping')
+ document.querySelectorAll('[data-die]').forEach(b=>b.setAttribute('aria-pressed','false'))
+ if($('#sealHint'))$('#sealHint').textContent=''
+}
+function chooseStamp(t){
+ const old=armed;resetStamp()
+ if(t===old)return
+ armed=t;document.body.classList.add('stamping')
+ $('[data-die="'+t+'"]').setAttribute('aria-pressed','true')
+ $('#sealHint').textContent=hints[t]+' · выберите заказ'
+}
+function tellStamp(msg){
+ const out=$('#sealHint');if(!out)return
+ out.textContent=msg
+ setTimeout(()=>{if(out.textContent===msg)out.textContent=''},3300)
+}
+function takeStamp(e,button){
+ if(e.button!==0||!e.isPrimary)return
+ pressDrag={id:e.pointerId,x:e.clientX,y:e.clientY,t:button.dataset.die,button}
+ button.setPointerCapture(e.pointerId)
+}
+function stampTarget(el){return el?.closest?.('.tradeRow[data-order],#right')}
+document.addEventListener('pointermove',e=>{
+ const p=pressDrag
+ if(!p||e.pointerId!==p.id)return
+ if(!p.ghost){
+  if(Math.hypot(e.clientX-p.x,e.clientY-p.y)<6)return
+  p.ghost=p.button.querySelector('.wax').cloneNode(true)
+  p.ghost.classList.add('dragWax');document.body.append(p.ghost)
+  document.body.classList.add('stamping')
+ }
+ p.ghost.style.transform='translate('+ (e.clientX-34)+'px,'+(e.clientY-34)+'px) rotate(-12deg)'
+ const target=stampTarget(document.elementFromPoint(e.clientX,e.clientY))
+ if(target!==overTarget){overTarget?.classList.remove('stampOver');overTarget=target;target?.classList.add('stampOver')}
+})
+document.addEventListener('pointercancel',()=>{if(pressDrag)resetStamp()})
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&(armed||pressDrag))resetStamp()})
+document.addEventListener('pointerup',e=>{
+ const p=pressDrag
+ if(!p||e.pointerId!==p.id)return
+ if(!p.ghost){pressDrag=null;return}
+ const target=stampTarget(document.elementFromPoint(e.clientX,e.clientY))
+ const block=ev=>{if(ev.target.closest?.('[data-die]')){ev.stopImmediatePropagation();ev.preventDefault()}}
+ document.addEventListener('click',block,true)
+ setTimeout(()=>document.removeEventListener('click',block,true),80)
+ resetStamp()
+ if(target)markOrder(p.t,target===right?active:+target.dataset.order)
+})
+document.addEventListener('click',e=>{
+ if(!armed||cat!==3||e.target.closest('#stampDock'))return
+ const t=armed,target=stampTarget(e.target);resetStamp()
+ if(!target)return
+ e.preventDefault();e.stopImmediatePropagation()
+ markOrder(t,target===right?active:+target.dataset.order)
+},true)
+function markOrder(t,i,remove=false){
+ if(busy||cat!==3)return
+ if(i!==active&&dirty)return tellStamp('Сначала сохраните открытый заказ')
+ if(i!==active)openJob(i)
+ if(!cart||cart.cat!==3)return tellStamp('Сначала создайте заказ')
+ if(t==='patron'&&cart.state!=='draft')return tellStamp('Синяя печать доступна только в работе')
+ if(cart[t]&&!remove)return tellStamp('Печать уже стоит')
+ if(t==='seal'){
+  if(cart.state==='done')return certify('jobs',i)
+  if(cart.state!=='draft')return tellStamp('Заказ отменён')
+  if(!cart.lines.length)return tellStamp('Сначала добавьте предмет')
+  if(!$('#jobForm').reportValidity())return
+  if(!cart.name.trim())return postTrade('done')
+  if($('#finishJob').disabled)return tellStamp('Недостаточно материалов на складе')
+  dialog.innerHTML='<h2>Заверить заказ?</h2><p>'+esc(cart.name)+' · '+(cart.patron?'Материалы и оплата панства. Склад и баланс не изменятся.':'Со склада спишутся материалы. Доход и расходы попадут в бухгалтерию.')+'</p><div class="actions"><button onclick="dialog.close()">Назад</button><button class="red" id="stampFinish">Завершить и заверить</button></div>'
+  $('#stampFinish').onclick=()=>postTrade('done',false,true)
+  dialog.showModal();return
+ }
+ const change=j=>{if(remove)delete j[t];else j[t]=newSeal()}
+ if(i<0||dirty){
+  change(cart);dirty=true;freshKind=t;effect=remove?'tear':'seal';quote();showEffects();freshKind=''
+  tellStamp('Изменения в черновике · сохраните заказ')
+  return
+ }
+ const d=structuredClone(db);change(d.jobs[i])
+ return commit(d,()=>{cart=structuredClone(d.jobs[i]);freshKind=t;effect=remove?'tear':'seal'}).finally(()=>{freshKind=''})
+}
+
 init()
 
 // Each illuminated stem has its own aspect ratio. Fit whole stems to the space.

@@ -922,3 +922,80 @@ dialog.countRoom.scaleRoom{width:min(96vw,1000px,calc(132dvh - 246px))}
  98%,100%{opacity:0;transform:translate(-16px,-87px) scale(1.43)}}
 @keyframes cutWax{0%,56%{opacity:0}60%,100%{opacity:1}}
 @keyframes sealDate{from{opacity:0}to{opacity:1}}
+
+/* Seals and marks of rank */
+#stampDock[hidden]{display:none}
+#stampDock{position:fixed;top:auto;z-index:65;right:max(15px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));display:flex;gap:6px;padding:10px 11px 5px;background:linear-gradient(110deg,#26190ff7,#473222fa,#20150ff7);border:3px double #b68a49;box-shadow:0 5px 16px #16090088,inset 0 0 0 4px #25160f}
+#stampDock button{border:0;background:transparent;display:grid;justify-items:center;align-items:center;gap:7px;color:#f4d69a;font:700 16px/1.1 Book,Georgia,serif;font-size:16px;cursor:grab;padding:0 4px 3px;touch-action:none;user-select:none}
+#stampDock button:focus-visible,#stampDock button[aria-pressed=true]{outline:1px solid #ffd58a;outline-offset:3px}
+#stampDock .wax{width:58px;transition:translate .2s}
+#stampDock button:is(:hover,[aria-pressed=true]) .wax{translate:0 -6px}
+#sealHint:not(:empty){position:absolute;bottom:calc(100% + 8px);right:0;width:max-content;max-width:min(88vw,340px);background:#312215;color:#ffe4ab;padding:8px 12px;border:1px solid #bc925a;box-shadow:0 2px 6px #20100777;font-size:18px}
+.wax{display:inline-block;line-height:0;vertical-align:middle}
+.wax.patron,.patron .waxDrop{background:radial-gradient(ellipse at 30% 15%,#a0caff,transparent 22%),conic-gradient(#0e367e,#245da7,#09205a,#5184cd,#0b2d68,#245cb7,#0e367e);box-shadow:inset 2px 2px 3px #93bbffad,inset -2px -3px 3px #071837,0 2px #091f48,1px 5px 6px #100c1766}
+.wax.patron:before,.wax.patron:after{background:radial-gradient(ellipse at 38% 24%,#346bbe,#183b84 70%);box-shadow:inset 1px 2px 3px #021d50,0 1px 2px #81bafd}
+.wax.hammer,.hammer .waxDrop{background:conic-gradient(#ae6609,#eca820,#ffe978,#c8740a,#ffcc3c,#94550b,#fccc47,#ae6609);box-shadow:inset 2px 2px 3px #fff89b,inset -2px -3px 3px #884107,0 2px #834200,1px 5px 6px #23140666}
+.wax.hammer:before,.wax.hammer:after{background:radial-gradient(ellipse at 38% 24%,#ffdc4e,#df9011 80%);box-shadow:inset 1px 2px 3px #8a4900,0 1px 2px #fff5a3}
+.wax:is(.hammer,.patron) svg{filter:drop-shadow(0 1px 1px #341e1566)}
+.orderImprints,.impressions,.patronNote{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.orderImprints{padding:17px 0}
+.orderImprints .sealStage{width:clamp(64px,6vw,96px);height:auto;aspect-ratio:1}
+.orderImprints .wax{width:100%}
+.ticketData{display:grid;justify-items:end;gap:5px;max-width:47%}
+.ticketData .paid{white-space:normal;text-align:right;font-size:16px;line-height:1.05}
+.impressions{gap:3px}
+.impressions .wax.miniSeal{width:34px;height:34px}
+.signed{text-align:center;display:block}
+body .paid{color:#206233;font-weight:700}
+body.dark .paid{color:#ace692}
+.line.sum.paid{justify-content:center;text-align:center}
+body #jobForm .lordFinish{background:linear-gradient(#2e5b93,#193865);border-color:#668abd;color:#fff0c6;max-width:100%;white-space:normal;line-height:1.15}
+body .patronNote button.picker{font-size:16px;text-decoration:underline;color:var(--ink)}
+.honor,body .entry button.rank[aria-pressed=true]{color:#a36308;text-shadow:0 1px #fff4c9;font-style:normal}
+.dark .honor,body.dark .entry button.rank[aria-pressed=true]{color:#ffcf58;text-shadow:0 1px #613804}
+body .entry button.rank{width:30px;min-width:30px;font:26px Georgia,serif;justify-content:center;color:var(--gold);height:38px}
+body .entry button.rank:hover{transform:scale(1.13)}
+body.stamping :is(.tradeRow,#right){outline:1px dashed var(--gold);outline-offset:-3px}
+body.stamping :is(.tradeRow,#right,.tradeRow *,#right *){cursor:crosshair}
+body.stamping .stampOver{outline:3px double var(--gold);background-color:var(--shade)}
+body .dragWax{pointer-events:none;position:fixed;top:0;left:0;z-index:999;width:68px;opacity:.93}
+body:has(#stampDock:not([hidden])){padding-bottom:125px}
+@media(max-width:700px){
+ #stampDock{bottom:6px;right:6px;gap:3px;padding:7px 6px 3px}
+ #stampDock .wax{width:44px}
+ #stampDock button{font-size:14px;gap:5px}
+ .impressions .wax.miniSeal{width:26px;height:26px}
+ .ticketData .paid{font-size:14px}
+}
+.orderImprints .waxDrop{left:41%;top:38%;width:18%;height:24%}
+.orderImprints .press{inset:10%}
+#stampDock .wax svg{display:block;height:100%}
+#stampDock button>*{pointer-events:none}
+body .ticketData .impressions .wax{line-height:0}
+@media(prefers-reduced-motion:reduce){.orderImprints .pouring *{animation:none!important}#stampDock .wax{transition:none}}
+
+/* Upright lettering, even inside handwritten journal entries. */
+body :is(#left,#right) .paid{
+ font:700 clamp(22px,1.6vw,27px)/1.08 Book,Georgia,serif!important;
+ font-variant-caps:small-caps!important;letter-spacing:.018em;
+}
+body #right .sum.paid{font-size:clamp(26px,2.2vw,36px)!important;padding:13px 0 8px}
+body :is(#left,#right) .ticketData .paid{font-size:clamp(20px,1.45vw,24px)!important;text-wrap:balance}
+body .wax.patron:after{background:radial-gradient(ellipse at 38% 24%,#5688ca,#315dab 70%,#234282)}
+body .wax.patron svg{filter:drop-shadow(0 1px .55px #80a8e2)}
+#right .journalLink{display:flex;align-items:center;gap:13px;min-width:0;flex:1}
+.journalLink .miniSeal{width:52px;height:52px}
+.journalLink .ticketText,.journalLink .paid,.cancelNote{display:block;overflow-wrap:anywhere}
+.journalLink strong{margin-top:4px}
+.journalLink:hover .ticketText{text-decoration:underline}
+.cancelNote{color:var(--red)}
+dialog .itemTitle{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:end;gap:8px}
+dialog .itemTitle>label{margin-bottom:0}
+dialog .nobleToggle{position:relative;display:grid;place-items:center;height:46px;cursor:pointer;user-select:none}
+dialog .nobleToggle input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+dialog .nobleToggle span{display:grid;place-items:center;width:42px;height:42px;pointer-events:none;color:var(--gold)}
+dialog .nobleToggle span:before{content:"☆";font:normal 35px/1 Georgia,serif;transition:transform .2s}
+dialog .nobleToggle:hover span:before{transform:scale(1.1)}
+dialog .nobleToggle input:checked+span:before{content:"★";color:#a36308}
+.dark dialog .nobleToggle input:checked+span:before{color:#ffcf58;text-shadow:0 1px #613804}
+dialog .nobleToggle input:focus-visible+span{outline:2px solid var(--gold)}
