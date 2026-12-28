@@ -125,7 +125,7 @@ function iconDialog(){
 }
 function chooseIcon(i,btn){
  const target=editIcons,input=document.createElement('input'),name=editNames[i]
- input.type='file';input.hidden=true;input.accept='image/png,image/webp,image/jpeg,image/avif'
+ input.type='file';input.hidden=true;input.accept=imageFormats
  btn.closest('form').append(input)
  input.onchange=async()=>{await upload(input,url=>{const j=editNames.indexOf(name);if(j>=0&&target===editIcons&&input.isConnected){target[iconKey(j)]=url;refreshIcons()}},160);input.remove()}
  input.click()
@@ -421,11 +421,11 @@ function flipArt(btn){
 
 function picker(i){
  const x=db.items[i]
- return '<button class="picker" title="Загрузить PNG или WebP без фона" aria-label="Загрузить изображение — '+esc(x.name)+'" onclick="pickItem('+i+')">'+art(x)+'</button>'
+ return '<button class="picker" title="Загрузить SVG, PNG, WebP, JPEG или AVIF" aria-label="Загрузить изображение — '+esc(x.name)+'" onclick="pickItem('+i+')">'+art(x)+'</button>'
 }
 function pickItem(i){
  const input=document.createElement('input')
- input.type='file';input.accept='image/png,image/webp,image/avif'
+ input.type='file';input.accept=imageFormats
  input.onchange=()=>upload(input,pic=>{
  const items=db.items.slice()
  items[i]={...items[i],pic,sketch:false,drawing:null}
@@ -488,23 +488,46 @@ function showCatalog(){
 }
 function thumb(id,pics=db.pics){return '<span class="resource" title="Изображения настраиваются на складе и аукционе">'+(pics[id]?art({pic:pics[id]}):cross)+'</span>'}
 function bill(x){return `<div class="line">Материалы<span>${money(cost(x.parts))}</span></div><div class="line">Работа на верстаке<span>${money(x.fee)}</span></div><div class="line sum">Заказчику (+${db.margin}%)<span>${money(total(x))}</span></div>`}
+// Preserve SVG as a vector. Use it only as an image source, never as inline HTML.
+const imageFormats='image/svg+xml,.svg,image/png,image/webp,image/jpeg,image/avif'
+async function readVector(file){
+ const url=await new Promise((resolve,reject)=>{
+  const reader=new FileReader()
+  reader.onload=()=>resolve(reader.result)
+  reader.onerror=reader.onabort=()=>reject(new Error('Ошибка чтения SVG'))
+  reader.readAsDataURL(new Blob([file],{type:'image/svg+xml'}))
+ })
+ await new Promise((resolve,reject)=>{
+  const img=new Image()
+  img.onload=()=>resolve()
+  img.onerror=()=>reject(new Error('Ошибка изображения SVG'))
+  img.src=url
+ })
+ return url
+}
 async function upload(input,done,limit=800){
  const file=input.files[0];if(!file)return
  const save=input.closest('form,article')?.querySelector('.save')||input
  save.pending=(save.pending||0)+1;save.disabled=true
+ const vector=/\.svg$/i.test(file.name||'')||/^image\/svg\+xml(?:;|$)/i.test(file.type||'')
  try{
+ if(vector){
+  const url=await readVector(file)
+  await done(url)
+  return
+ }
  const img=await createImageBitmap(file), canvas=document.createElement('canvas'), scale=Math.min(1,limit/Math.max(img.width,img.height))
  canvas.width=Math.max(1,Math.round(img.width*scale));canvas.height=Math.max(1,Math.round(img.height*scale))
  canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);img.close()
  await done(canvas.toDataURL('image/webp',.94))
- }catch{alert('Не удалось открыть картинку. Попробуйте PNG или JPEG.')}
+ }catch{alert(vector?'Не удалось открыть SVG. Проверьте, что файл открывается в браузере как изображение.':'Не удалось открыть изображение. Поддерживаются SVG, PNG, WebP, JPEG и AVIF.')}
  finally{save.disabled=--save.pending>0;input.value=""}
 }
 const numeric=(v,attrs='')=>`<input type="number" min="0" max="100000000" required step="0.01" value="${v}" ${attrs}>`
 function settings(){
  draft=structuredClone(db)
- left.innerHTML=`<small>Глава VIII　✦　Настройки</small><h1>Аукцион</h1><p>Цена за единицу в грошах. Нажмите на значок, чтобы загрузить изображение.</p>
- ${names.map((n,i)=>`${groups[i]?'<h3>'+groups[i]+'</h3>':''}<div class="material"><label class="upload" title="Загрузить изображение"><span>${thumb(i)}</span><input hidden type="file" accept="image/*" onchange="changePic(this,${i})"></label>${n}${i<25?numeric(db.prices[i],`aria-label="${n}" oninput="draft.prices[${i}]=+this.value;dirty=true;derived()"`):'<b id="v'+i+'"></b>'}</div>`).join('')}`
+ left.innerHTML=`<small>Глава VIII　✦　Настройки</small><h1>Аукцион</h1><p>Цена за единицу в грошах. Нажмите на значок, чтобы загрузить изображение, в том числе SVG.</p>
+ ${names.map((n,i)=>`${groups[i]?'<h3>'+groups[i]+'</h3>':''}<div class="material"><label class="upload" title="Загрузить изображение"><span>${thumb(i)}</span><input hidden type="file" accept="${imageFormats}" onchange="changePic(this,${i})"></label>${n}${i<25?numeric(db.prices[i],`aria-label="${n}" oninput="draft.prices[${i}]=+this.value;dirty=true;derived()"`):'<b id="v'+i+'"></b>'}</div>`).join('')}`
  right.innerHTML=`<aside><small>Мастерская</small><h2>Цена заказчику</h2><p>Наценка применяется к сумме стоимости материалов и работы на верстаке для всей книги.</p>
  <label class="row">Наценка, % ${numeric(db.margin,'oninput="draft.margin=+this.value;dirty=true"')}</label>
  <h3>Составные рецепты</h3><div id="comp"></div><button class="red save" onclick="saveSettings()">Сохранить настройки</button>
@@ -539,7 +562,7 @@ function backup(){
 }
 function check(d){
  const num=n=>Number.isFinite(n)&&n>=0&&n<=1e8
- const pic=s=>typeof s==='string'&&/^data:image\/(webp|png|jpeg);base64,[a-z0-9+/=]+$/i.test(s)
+ const pic=s=>typeof s==='string'&&/^data:image\/(webp|png|jpeg|svg\+xml);base64,[a-z0-9+/=]+$/i.test(s)
  if(!num(d.margin)||!Array.isArray(d.prices)||d.prices.length!==25||!d.prices.every(num)||!Object.values(d.pics).every(pic)||!Object.values(d.slotPics??{}).every(pic)||!Array.isArray(d.items)||!d.items.every(x=>
  [0,1].includes(x.cat)&&tiers.includes(x.tier)&&x.tier&&typeof x.name==='string'&&typeof x.slot==='string'&&(!x.pic||pic(x.pic))&&(!x.photo||pic(x.photo))&&[x.a,x.b,x.c,x.weight,x.fee].every(num)&&Array.isArray(x.parts)&&x.parts.every(([id,q])=>Number.isInteger(id)&&names[id]&&num(q)&&q>0)))throw Error('Неверный формат книги')
  return verifyBook(migrate(d))
@@ -554,7 +577,8 @@ function edit(i){
  beginGroups()
  const x=structuredClone(db.items[i]||{name:'',slot:slotFilter,cat,tier:tier||1,a:0,b:0,c:0,weight:0,fee:0,parts:[]})
  dialog.innerHTML=`<form><div class="row"><h2>${i==null?'Новый предмет':'Изменить предмет'}</h2><button type="button" onclick="dialog.close()">✕</button></div>
- <div class="portraits">${['pic','photo'].map((key,j)=>`<div><label class="face" for="file-${key}">${j?'Фото':'Рисунок'}<span class="preview" id="view-${key}"></span><input id="file-${key}" type="file" accept="image/png,image/webp,image/avif,image/jpeg"><span>Загрузить</span></label><button type="button" id="clear-${key}">Убрать</button></div>`).join('')}</div>
+ <small>SVG · PNG · WebP · JPEG · AVIF</small>
+ <div class="portraits">${['pic','photo'].map((key,j)=>`<div><label class="face" for="file-${key}">${j?'Фото':'Рисунок'}<span class="preview" id="view-${key}"></span><input id="file-${key}" type="file" accept="${imageFormats}"><span>Загрузить</span></label><button type="button" id="clear-${key}">Убрать</button></div>`).join('')}</div>
  ${(x.drawing||x.real)?'<label>Рисунок из книги<select id="styleChoice"><option value="">Свой файл</option><option value="engraving">Гравюра</option><option value="miniature">Средневековая миниатюра</option></select></label>':''}
 
  <label>Название<input name="title" required pattern=".*\\S.*" maxlength="90" value="${esc(x.name)}"></label>
@@ -705,7 +729,7 @@ function warehouse(){
  stockPics=structuredClone(db.pics);stockChanged=false
  const fresh=freshMove;freshMove=false
  left.innerHTML=title('III','Склад')+`<div id="stockForm"><div class="row pinned"><b id="stockStatus" role="status">${fresh?'✓ Записано':'Остаток, шт.'}</b><button type="button" class="red save" id="saveStockBtn">Сохранить</button></div>`+
- names.map((n,i)=>`${groups[i]?'<h3>'+groups[i]+'</h3>':''}<div class="material"><label class="upload stockPic" title="Загрузить изображение · ${n}"><span>${thumb(i)}</span><input type="file" accept="image/png,image/webp,image/jpeg,image/avif" aria-label="Изображение · ${n}" onchange="stockImage(this,${i})"></label><label for="qty${i}">${n}</label><input id="qty${i}" type="number" min="0" max="1000000000" step="1" value="${db.stock[i]}"></div>`).join('')+'</div>'
+ names.map((n,i)=>`${groups[i]?'<h3>'+groups[i]+'</h3>':''}<div class="material"><label class="upload stockPic" title="Загрузить изображение · ${n}"><span>${thumb(i)}</span><input type="file" accept="${imageFormats}" aria-label="Изображение · ${n}" onchange="stockImage(this,${i})"></label><label for="qty${i}">${n}</label><input id="qty${i}" type="number" min="0" max="1000000000" step="1" value="${db.stock[i]}"></div>`).join('')+'</div>'
  $('#saveStockBtn').onclick=()=>saveStock()
  $('#stockForm').oninput=stockDirty
  $('#stockForm').onkeydown=e=>{if(e.key==='Enter'&&e.target.type==='number'){e.preventDefault();saveStock()}}
